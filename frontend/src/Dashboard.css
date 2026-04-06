@@ -1,0 +1,119 @@
+/* Dashboard Page Styles */
+
+.dashboard {
+  background-color: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 2rem;
+}
+
+.status-panel {
+  margin-bottom: 2rem;
+}
+
+.quick-actions {
+  margin-bottom: 2rem;
+}
+
+.info-section {
+  margin-top: 2rem;
+  padding: 1.5rem;
+  background-color: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+}
+
+.loading-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 50vh;
+  font-size: 1.25rem;
+  color: #8b949e;
+}
+
+/* Scrape config section */
+.scrape-config {
+  margin-bottom: 2rem;
+  padding: 1.5rem;
+  background-color: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+}
+
+.scrape-config .description {
+  color: #8b949e;
+  margin-bottom: 1rem;
+}
+
+.config-form {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.form-group label {
+  color: #8b949e;
+  font-size: 0.85rem;
+}
+
+.input, .select {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #30363d;
+  background-color: #161b22;
+  color: #c9d1d9;
+  border-radius: 4px;
+  min-width: 120px;
+}
+
+/* Progress section */
+.progress-section {
+  margin-bottom: 2rem;
+  padding: 1.5rem;
+  background-color: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+}
+
+.progress-info p {
+  margin: 0.3rem 0;
+  color: #c9d1d9;
+  font-size: 0.9rem;
+}
+
+.progress-percent {
+  text-align: center;
+  color: #58a6ff;
+  font-weight: 600;
+  margin-top: 0.5rem;
+}
+
+/* Log output */
+.log-container {
+  margin-top: 1rem;
+}
+
+.log-output {
+  background-color: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  padding: 0.75rem;
+  max-height: 250px;
+  overflow-y: auto;
+  font-family: 'Courier New', monospace;
+  font-size: 0.8rem;
+}
+
+.log-line {
+  color: #8b949e;
+  padding: 0.15rem 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

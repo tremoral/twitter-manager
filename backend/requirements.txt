@@ -1,0 +1,24 @@
+# Python dependencies for scraping and analysis
+playwright==1.40.0
+playwright-stealth==1.0.6
+pandas==2.0.0
+numpy==1.26.0
+transformers==4.36.0
+torch==2.1.0
+python-dotenv==1.0.0
+requests==2.31.0
+beautifulsoup4==4.12.2
+lxml==4.9.3
+scikit-learn==1.3.2
+matplotlib==3.7.2
+seaborn==0.12.2
+fastapi==0.104.0
+uvicorn==0.24.0
+python-multipart==0.0.6
+aiohttp==3.8.5
+asyncio==3.4.3
+pydantic==2.5.0
+python-jose==3.3.0
+passlib==1.7.4
+pyjwt==2.8.0
+schedule==1.2.1

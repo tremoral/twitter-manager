@@ -1,0 +1,12 @@
+{
+  "my_accounts": {
+    "account_1": {
+      "username": "fosho_nam",
+      "description": "Cuenta principal para acceder a seguidores"
+    },
+    "account_2": {
+      "username": "cuevadeloso_",
+      "description": "Cuenta principal para acceder a seguidores"
+    }
+  }
+}
