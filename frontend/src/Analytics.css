@@ -9,8 +9,8 @@
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 1.2rem;
   margin-bottom: 2rem;
 }
 
@@ -18,28 +18,37 @@
   background-color: #0d1117;
   border: 1px solid #30363d;
   border-radius: 8px;
-  padding: 1.5rem;
+  padding: 1.2rem;
   text-align: center;
 }
 
 .stat-card h3 {
   color: #8b949e;
-  font-size: 1rem;
-  margin-bottom: 1rem;
+  font-size: 0.85rem;
+  margin-bottom: 0.5rem;
 }
 
 .big-number {
-  font-size: 2.5rem;
+  font-size: 2rem;
   color: #58a6ff;
   font-weight: bold;
 }
 
-.charts-section,
-.cadence-section,
-.language-section {
+.stat-card small {
+  color: #6e7681;
+  font-size: 0.75rem;
+}
+
+.charts-section {
   margin-top: 2rem;
   padding-top: 2rem;
   border-top: 1px solid #30363d;
+}
+
+.charts-section h2 {
+  color: #c9d1d9;
+  font-size: 1.2rem;
+  margin-bottom: 1rem;
 }
 
 .chart-container {
@@ -47,29 +56,205 @@
   border: 1px solid #30363d;
   border-radius: 8px;
   padding: 1.5rem;
-  margin-top: 1rem;
 }
 
-.cadence-info,
-.language-stats {
+.chart-small {
+  max-width: 700px;
+}
+
+.analytics-two-col {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1.5rem;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
 }
 
-.stat-item {
+@media (max-width: 768px) {
+  .analytics-two-col { grid-template-columns: 1fr; }
+}
+
+.chart-doughnut {
+  max-width: 350px;
+  margin: 0 auto;
+}
+
+.image-stats-text {
+  display: flex;
+  justify-content: space-around;
+  margin-top: 1rem;
+  color: #8b949e;
+  font-size: 0.9rem;
+}
+
+/* Word cloud */
+.word-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: baseline;
   background-color: #0d1117;
   border: 1px solid #30363d;
-  border-radius: 6px;
+  border-radius: 8px;
+  padding: 1.5rem;
+}
+
+.word-tag {
+  color: #58a6ff;
+  padding: 0.2rem 0.5rem;
+  display: inline-block;
+  transition: transform 0.2s;
+  cursor: default;
+}
+
+.word-tag:hover {
+  transform: scale(1.1);
+  color: #79c0ff;
+}
+
+.word-tag small {
+  color: #6e7681;
+  font-size: 0.65em;
+}
+
+/* Hashtags */
+.hashtag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.hashtag-tag {
+  background-color: #1f2937;
+  color: #79c0ff;
+  padding: 0.3rem 0.7rem;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  border: 1px solid #30363d;
+}
+
+.hashtag-tag small {
+  color: #6e7681;
+  font-size: 0.8em;
+}
+
+/* Top tweets */
+.top-tweets-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.top-tweet-card {
+  background-color: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 8px;
   padding: 1rem;
 }
 
-.stat-item span:first-child {
-  color: #8b949e;
-  display: block;
+.top-tweet-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   margin-bottom: 0.5rem;
 }
 
-.positive { color: #3fb950; }
-.neutral { color: #74787e; }
-.negative { color: #f85149; }
+.top-tweet-header strong {
+  color: #58a6ff;
+}
+
+.tweet-metrics {
+  color: #8b949e;
+  font-size: 0.85rem;
+}
+
+.tweet-text-preview {
+  color: #c9d1d9;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  margin-bottom: 0.5rem;
+}
+
+.top-tweet-img {
+  max-width: 100%;
+  max-height: 300px;
+  border-radius: 8px;
+  object-fit: cover;
+  margin-top: 0.5rem;
+}
+
+/* Top users table */
+.top-users-table {
+  overflow-x: auto;
+}
+
+.top-users-table table {
+  width: 100%;
+  border-collapse: collapse;
+  background-color: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.top-users-table th {
+  background-color: #161b22;
+  color: #8b949e;
+  padding: 0.8rem;
+  text-align: left;
+  font-size: 0.85rem;
+  border-bottom: 1px solid #30363d;
+}
+
+.top-users-table td {
+  padding: 0.7rem 0.8rem;
+  color: #c9d1d9;
+  border-bottom: 1px solid #21262d;
+  font-size: 0.9rem;
+}
+
+.top-users-table tr:hover td {
+  background-color: #161b22;
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mini-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.tipo-badge {
+  padding: 0.15rem 0.5rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  text-transform: capitalize;
+}
+
+.tipo-personal { background: rgba(63, 185, 80, 0.2); color: #3fb950; }
+.tipo-negocio { background: rgba(88, 166, 255, 0.2); color: #58a6ff; }
+.tipo-bot { background: rgba(248, 81, 73, 0.2); color: #f85149; }
+.tipo-desconocido { background: rgba(139, 148, 158, 0.2); color: #8b949e; }
+
+.loading-container {
+  text-align: center;
+  padding: 3rem;
+  color: #8b949e;
+}
+
+.loading-container button {
+  margin-top: 1rem;
+  padding: 0.5rem 1.5rem;
+  background: #238636;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.loading-container button:hover {
+  background: #2ea043;
+}

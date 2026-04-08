@@ -113,7 +113,6 @@
   border-radius: 8px;
   overflow: hidden;
   transition: all 0.3s ease;
-  cursor: pointer;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -194,6 +193,36 @@
   font-size: 0.75rem;
   font-weight: 600;
   margin-top: 0.5rem;
+}
+
+/* Profile Location (from X header) */
+.profile-location {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 1rem 0;
+  color: #8b949e;
+  font-size: 0.8rem;
+}
+
+.profile-location-icon {
+  font-size: 0.75rem;
+}
+
+.profile-location-text {
+  color: #58a6ff;
+  font-size: 0.8rem;
+}
+
+.profile-location-detected {
+  color: #58a6ff;
+  font-style: italic;
+}
+
+.profile-location-source {
+  color: #6e7681;
+  font-size: 0.7rem;
+  font-style: normal;
 }
 
 /* Bio Section */
@@ -563,3 +592,169 @@
   }
 }
 
+/* ===================== */
+/* Editable Tags & Rows  */
+/* ===================== */
+
+.tag-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.tag-label {
+  font-size: 0.8rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.editable-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: filter 0.15s, box-shadow 0.15s;
+  user-select: none;
+  border: 1px solid transparent;
+}
+
+.editable-tag:hover {
+  filter: brightness(1.25);
+  box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.25);
+}
+
+.edit-icon {
+  font-size: 0.55em;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.editable-tag:hover .edit-icon {
+  opacity: 1;
+}
+
+/* Inline select that replaces the tag when editing */
+.inline-edit-select {
+  padding: 0.15rem 0.3rem;
+  border-radius: 6px;
+  border: 1px solid #58a6ff;
+  background-color: #0d1117;
+  color: #c9d1d9;
+  font-size: 0.75rem;
+  outline: none;
+  max-width: 140px;
+  cursor: pointer;
+}
+
+.inline-edit-select option {
+  background: #161b22;
+  color: #c9d1d9;
+}
+
+/* ===================== */
+/* Tag Color Variants    */
+/* ===================== */
+
+/* Location */
+.tag-location {
+  background-color: rgba(56, 139, 253, 0.15);
+  color: #58a6ff;
+  border-color: rgba(56, 139, 253, 0.3);
+}
+
+/* Tipo variants */
+.tag-tipo-modelo {
+  background-color: rgba(248, 81, 73, 0.15);
+  color: #f85149;
+  border-color: rgba(248, 81, 73, 0.3);
+}
+
+.tag-tipo-activo {
+  background-color: rgba(63, 185, 80, 0.15);
+  color: #3fb950;
+  border-color: rgba(63, 185, 80, 0.3);
+}
+
+.tag-tipo-pasivo {
+  background-color: rgba(121, 192, 255, 0.15);
+  color: #79c0ff;
+  border-color: rgba(121, 192, 255, 0.3);
+}
+
+.tag-tipo-desconocido {
+  background-color: rgba(139, 148, 158, 0.1);
+  color: #8b949e;
+  border-color: rgba(139, 148, 158, 0.2);
+}
+
+/* Language badges (non-editable) */
+.tag-lang {
+  padding: 0.15rem 0.55rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  display: inline-block;
+}
+
+.tag-lang-es {
+  background-color: rgba(210, 153, 34, 0.15);
+  color: #d29922;
+  border: 1px solid rgba(210, 153, 34, 0.3);
+}
+
+.tag-lang-en {
+  background-color: rgba(56, 139, 253, 0.15);
+  color: #58a6ff;
+  border: 1px solid rgba(56, 139, 253, 0.3);
+}
+
+.tag-lang-other {
+  background-color: rgba(139, 148, 158, 0.1);
+  color: #8b949e;
+  border: 1px solid rgba(139, 148, 158, 0.2);
+}
+
+/* User count badge in filter bar */
+.user-count {
+  margin-left: auto;
+  padding: 0.35rem 0.75rem;
+  background-color: rgba(56, 139, 253, 0.1);
+  color: #58a6ff;
+  border: 1px solid rgba(56, 139, 253, 0.25);
+  border-radius: 16px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* ========================== */
+/* Uncertain field animation  */
+/* ========================== */
+
+@keyframes pulse-uncertain {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.uncertain {
+  animation: pulse-uncertain 2s ease-in-out infinite;
+  cursor: pointer;
+}
+
+.uncertain:hover {
+  animation: none;
+  opacity: 1;
+}
+
+/* Slightly different speed for medium vs low confidence */
+.uncertain-low {
+  animation: pulse-uncertain 1.5s ease-in-out infinite;
+}
+
+.uncertain-medium {
+  animation: pulse-uncertain 2.5s ease-in-out infinite;
+}

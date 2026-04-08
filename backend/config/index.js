@@ -1,5 +1,5 @@
 export const config = {
-  PORT: 3001,
+  PORT: 3003,
   CORS_ORIGIN: 'http://localhost:5173',
   CORSSITE: 'http://localhost:5173',
   SCRAPE_TIMEOUT: 30000,

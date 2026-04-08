@@ -12,18 +12,24 @@ Gestor de redes de Twitter con scraping local gratuito, dashboard visual React, 
 - Detección de cuentas ya scrapeadas (no repite las completas)
 - Dashboard React con tarjetas de usuario, imágenes, bio, tags de análisis
 - Texto de top tweets visible en cada tarjeta (para entrenamiento de agente)
-- Filtros por estado y tipo de usuario
+- **Detección inteligente de ubicación** con corroboración multi-fuente (bio, username, perfil de X)
+- **Sistema de confianza visual** — campos inciertos pulsan con animación para indicar que necesitan revisión
+- **Dropdowns editables** para ubicación, tipo de usuario e idioma con corrección manual
+- **Persistencia de correcciones** en `user_overrides.json`
+- Filtros por ubicación, tipo e idioma
 - Export CSV
 - Botón de detención en tiempo real
 
 ### Correcciones Aplicadas
 - **Followers parsing**: "5.2K" → 5200 correctamente
 - **Imágenes servidas**: Endpoint `/media/` con static serving + proxy Vite
-- **Conectividad WSL**: Multi-URL fallback (localhost:3001, 127.0.0.1:3001, proxy /api)
+- **Conectividad WSL**: Multi-URL fallback (localhost:3003, 127.0.0.1:3003, proxy /api)
 - **Cookies**: Inyección vía Playwright `context.addCookies()` para scraping autenticado
 - **Lista virtualizada**: Twitter recicla DOM elements al scrollear; ahora usa `Set` + `page.evaluate()` para re-escanear todo el DOM visible en cada scroll
 - **Auto-batch scraping**: Loop automático que repite extracción + scraping hasta llegar al target solicitado
 - **Bio análisis**: Detección de tipo (pasivo/activo/modelo), estado, viajes, links (OnlyFans, Telegram)
+- **Ubicación falsos positivos**: Reemplazado `.includes()` por regex word-boundary (`matchesWord()`) — eliminó 91 falsos positivos
+- **Puerto**: Migrado de 3001 a 3003 para evitar conflictos
 
 ## 📋 **Características**
 
@@ -36,7 +42,11 @@ Gestor de redes de Twitter con scraping local gratuito, dashboard visual React, 
 - **Top tweets con texto** — muestra contenido de tweets más populares (útil para entrenamiento)
 - **Descarga de imágenes** de perfiles y tweets con más likes
 - **Análisis de bio** — detecta tipo, estado, viajes, links (OF, Telegram)
-- **Filtros** por estado y tipo de usuario
+- **Detección de ubicación** — multi-fuente (bio + username + perfil X) con word-boundary matching
+- **Sistema de confianza** — niveles high/medium/low con animación pulsante visual
+- **Edición inline** — dropdowns editables para ubicación, tipo e idioma directamente en la tarjeta
+- **Persistencia de correcciones** — `user_overrides.json` guarda cambios manuales
+- **Filtros** por ubicación, tipo de usuario e idioma
 - **Export CSV**
 - **Monitor en tiempo real** — progreso por batch, logs, errores, botón detener
 
@@ -63,10 +73,10 @@ cd frontend && npm install
 
 ### Paso 2: Ejecutar en 2 terminales separadas
 
-**Terminal 1 - Backend (Puerto 3001):**
+**Terminal 1 - Backend (Puerto 3003):**
 ```bash
 cd /home/tremoral/twitter-network-manager/backend
-npm run dev
+node src/server.js
 ```
 
 **Terminal 2 - Frontend (Puerto 5173):**
@@ -79,7 +89,7 @@ npm run dev
 
 | Servicio | URL | Estado |
 |----------|-----|--------|
-| Backend API | http://localhost:3001 | ✅ Corriendo |
+| Backend API | http://localhost:3003 | ✅ Corriendo |
 | Frontend Dashboard | http://localhost:5173 | ✅ Corriendo |
 
 **Resultado esperado:**
@@ -96,6 +106,7 @@ npm run dev
 | POST | `/api/scrape` | Descargar tweets de un usuario |
 | POST | `/api/profile` | Obtener perfil |
 | POST | `/api/analyze` | Analizar tweets |
+| PATCH | `/api/users/:username` | Actualizar campo de usuario (location, tipo, language) |
 | POST | `/api/csv` | Exportar CSV |
 | POST | `/api/scrape-network` | Scraping de red con auto-batch |
 | GET | `/api/scrape-network/status` | Estado del scraping (batch, progreso global, logs) |
@@ -127,9 +138,8 @@ El scraper requiere cookies de sesión de Twitter/X para funcionar. Sin cookies,
 ### Backend (`backend/config/index.js`)
 ```javascript
 const CONFIG = {
-  PORT: 3001,
-  CORS_ORIGIN: 'http://localhost:3001',
-  PORT_3001: 3001,
+  PORT: 3003,
+  CORS_ORIGIN: 'http://localhost:3003',
   SCRAPE_TIMEOUT: 30000,
   MAX_TWEETS_PER_ACCOUNT: 100,
   DELAY_BETWEEN_REQUESTS: 15000, // ms a segundos
@@ -146,9 +156,25 @@ const CONFIG = {
 
 ### Páginas
 - **Dashboard** — Configurar y lanzar scraping, ver progreso por batch en tiempo real
-- **Users** — Tarjetas visuales de cada usuario: foto de perfil, bio, tags, imágenes de tweets, texto de top tweets con likes/RTs
-- **Analytics** — Análisis agregado de datos
+- **Users** — Tarjetas con foto, bio, ubicación detectada (fuente visible), dropdowns editables para ubicación/tipo/idioma, animación de confianza, popup de detalle
+- **Analytics** — Estadísticas computadas: distribución por ubicación, tipo, idioma, engagement promedio
 - **Settings** — Gestionar cookies de autenticación
+
+### Sistema de Confianza Visual
+Cada campo detectado automáticamente tiene un nivel de confianza:
+- **Alta** (sin animación) — Múltiples fuentes coinciden o hay corrección manual
+- **Media** (pulso lento) — Una sola fuente indirecta (ej. solo bio)
+- **Baja** (pulso rápido) — Sin datos, valor por defecto
+
+Al hacer clic en un campo pulsante, se abre un dropdown para corregirlo manualmente. La corrección se guarda en `backend/config/user_overrides.json` y pasa a confianza alta.
+
+### Detección de Ubicación
+El sistema cruza 3 fuentes para detectar la ubicación geográfica:
+1. **Perfil de X** (`userLocation`) — campo de ubicación del header
+2. **Bio** — texto de biografía con word-boundary matching
+3. **Username** — alias en el nombre de usuario (ej. `3_cdmx` → CDMX)
+
+Si 2+ fuentes coinciden, la confianza es alta. Se muestra la fuente en la tarjeta (📌 *CDMX (vía bio + usuario)*).
 
 ### Progreso de Scraping
 El dashboard muestra en tiempo real:
@@ -244,7 +270,7 @@ El archivo `tweets_username_TIMESTAMP.json` incluye:
 ### Pasos para Comenzar
 
 1. **[✅ COMPLETADO] Levantar ambiente**
-   - Backend en http://localhost:3001
+   - Backend en http://localhost:3003
    - Frontend en http://localhost:5173
 
 2. **Configurar cuentas** (`backend/config/twitter_accounts.json`)
@@ -282,12 +308,13 @@ twitter-network-manager/
 ├── backend/
 │   ├── src/
 │   │   ├── server.js                 # Express server entry point
-│   │   ├── routes/twitter.js         # API endpoints, auto-batch logic
+│   │   ├── routes/twitter.js         # API endpoints, location detection, confidence system
 │   │   └── services/twitterScraper.js # Playwright scraper, getFollowing, downloadTweets
 │   ├── config/
 │   │   ├── index.js                  # Config (ports, delays, user agents)
 │   │   ├── cookies.json              # Twitter auth cookies (gitignored)
-│   │   └── twitter_accounts.json     # Source accounts to scrape
+│   │   ├── twitter_accounts.json     # Source accounts to scrape
+│   │   └── user_overrides.json       # Manual corrections per user (auto-generated)
 │   ├── data/                         # Scraped JSON files (gitignored)
 │   ├── media/                        # Downloaded images (gitignored)
 │   │   ├── profiles/                 # Profile images
@@ -298,11 +325,11 @@ twitter-network-manager/
 │   │   ├── App.jsx                   # Router
 │   │   ├── pages/
 │   │   │   ├── Dashboard.jsx         # Scraping controls + batch progress
-│   │   │   ├── Users.jsx             # User cards with images + top tweets
-│   │   │   ├── Analytics.jsx         # Analytics view
+│   │   │   ├── Users.jsx             # User cards with editable dropdowns + confidence
+│   │   │   ├── Analytics.jsx         # Computed statistics from scraped data
 │   │   │   └── Settings.jsx          # Cookie management
 │   │   └── *.css                     # Page styles
-│   ├── vite.config.js                # Vite proxy config (/api, /media → :3001)
+│   ├── vite.config.js                # Vite proxy config (/api, /media → :3003)
 │   └── package.json
 ├── .gitignore
 ├── package.json

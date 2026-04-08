@@ -3,9 +3,9 @@ import axios from 'axios';
 import '../Settings.css';
 
 const API_URLS = [
-  'http://localhost:3001/api',
-  'http://127.0.0.1:3001/api',
-  'http://10.255.255.254:3001/api',
+  'http://localhost:3003/api',
+  'http://127.0.0.1:3003/api',
+  'http://10.255.255.254:3003/api',
   '/api'
 ];
 

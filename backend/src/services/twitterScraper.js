@@ -175,6 +175,16 @@ async function extractProfileData(page) {
       profile.bio = await bioEl.innerText().catch(() => '');
     }
 
+    // Extract user location from profile header
+    try {
+      const locationEl = page.locator('[data-testid="UserLocation"]').first();
+      if (await locationEl.count() > 0) {
+        profile.userLocation = (await locationEl.innerText().catch(() => '')).trim();
+      }
+    } catch (e) {
+      // Silent fail
+    }
+
     // Extract followers - try multiple selectors
     let followersFound = false;
     

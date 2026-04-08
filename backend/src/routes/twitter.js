@@ -22,6 +22,176 @@ if (!fs.existsSync(OUTPUT_DIR)) {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 }
 
+// User overrides file (manual corrections for location, tipo, etc.)
+const OVERRIDES_PATH = path.join(CONFIG_DIR, 'user_overrides.json');
+function loadOverrides() {
+  try {
+    if (fs.existsSync(OVERRIDES_PATH)) return JSON.parse(fs.readFileSync(OVERRIDES_PATH, 'utf8'));
+  } catch (e) { /* ignore */ }
+  return {};
+}
+function saveOverrides(data) {
+  fs.writeFileSync(OVERRIDES_PATH, JSON.stringify(data, null, 2));
+}
+
+// --- Location detection from bio/userLocation ---
+// Canonical locations to detect (order matters: longer/more specific first)
+const KNOWN_LOCATIONS = [
+  'Ciudad de México', 'Mexico City', 'CDMX',
+  'Puerto Vallarta', 'Guadalajara', 'Jalisco',
+  'Monterrey', 'Nuevo León', 'Nuevo Leon',
+  'San Luis Potosí', 'San Luis Potosi',
+  'Estado de México', 'Estado de Mexico',
+  'Baja California', 'Quintana Roo',
+  'Buenos Aires', 'Los Angeles', 'Los Ángeles', 'New York', 'San Francisco', 'São Paulo',
+  'Puebla', 'Querétaro', 'Queretaro', 'Cancún', 'Cancun',
+  'Mérida', 'Yucatán', 'Yucatan',
+  'Tijuana', 'León', 'Leon', 'Guanajuato',
+  'Toluca', 'Veracruz', 'Oaxaca', 'Chiapas', 'Aguascalientes',
+  'Morelia', 'Michoacán', 'Michoacan',
+  'Hermosillo', 'Sonora', 'Culiacán', 'Culiacan', 'Sinaloa',
+  'Tampico', 'Tamaulipas', 'Chihuahua', 'Durango',
+  'Acapulco', 'Guerrero', 'Tabasco', 'Villahermosa',
+  'Saltillo', 'Coahuila', 'Zacatecas', 'Colima',
+  'Tuxtla', 'Campeche', 'Pachuca', 'Hidalgo',
+  'Tlaxcala', 'Nayarit', 'Tepic',
+  'Bogotá', 'Bogota', 'Colombia', 'Lima', 'Perú', 'Peru',
+  'Santiago', 'Chile', 'Brasil', 'Brazil',
+  'Madrid', 'España', 'Barcelona',
+  'Miami', 'Houston', 'Chicago', 'Texas', 'California', 'Argentina',
+];
+
+// Map aliases to canonical names (only aliases that are safe with word boundaries)
+const LOCATION_ALIASES = {
+  'ciudad de méxico': 'CDMX', 'ciudad de mexico': 'CDMX', 'mexico city': 'CDMX', 'cdmx': 'CDMX', 'distrito federal': 'CDMX', 'df': 'CDMX',
+  'gdl': 'Guadalajara', 'guadalajara': 'Guadalajara', 'jalisco': 'Guadalajara',
+  'mty': 'Monterrey', 'monterrey': 'Monterrey', 'nuevo león': 'Monterrey', 'nuevo leon': 'Monterrey',
+  'qro': 'Querétaro', 'queretaro': 'Querétaro',
+  'qroo': 'Cancún', 'quintana roo': 'Cancún',
+  'yucatán': 'Mérida', 'yucatan': 'Mérida',
+  'edomex': 'Estado de México', 'estado de méxico': 'Estado de México', 'estado de mexico': 'Estado de México',
+  'baja california': 'Tijuana',
+  'slp': 'San Luis Potosí', 'san luis potosí': 'San Luis Potosí', 'san luis potosi': 'San Luis Potosí',
+  'michoacán': 'Morelia', 'michoacan': 'Morelia',
+  'los angeles': 'Los Angeles', 'los ángeles': 'Los Angeles',
+  'nyc': 'New York', 'new york': 'New York',
+  'puerto vallarta': 'Puerto Vallarta', 'vallarta': 'Puerto Vallarta',
+  'são paulo': 'São Paulo', 'sao paulo': 'São Paulo',
+  'buenos aires': 'Buenos Aires',
+};
+
+// Helper: check if a term appears as a whole word in text
+function matchesWord(text, term) {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('(?:^|[\\s,;.#@/()\\-])' + escaped + '(?:$|[\\s,;.#@/()\\-])', 'i');
+  return re.test(text);
+}
+
+// Internal: find a location match in text, return canonical name or null
+function findLocationInText(text) {
+  if (!text || !text.trim()) return null;
+  const padded = ' ' + text.toLowerCase() + ' ';
+  for (const [alias, canonical] of Object.entries(LOCATION_ALIASES)) {
+    if (matchesWord(padded, alias) || padded.includes(' ' + alias + ' ')) return canonical;
+  }
+  for (const loc of KNOWN_LOCATIONS) {
+    if (matchesWord(padded, loc.toLowerCase())) return loc;
+  }
+  return null;
+}
+
+function detectLocation(userLocation, bio, username) {
+  const signals = []; // collect all location signals with their source
+
+  // 1. userLocation from profile header (most reliable single source)
+  if (userLocation && userLocation.trim()) {
+    const locLower = userLocation.toLowerCase().trim();
+    const matched = findLocationInText(userLocation);
+    if (matched) {
+      signals.push({ value: matched, source: 'userLocation' });
+    } else if (locLower.length > 1 && locLower !== 'null' && locLower !== 'undefined') {
+      signals.push({ value: userLocation.trim(), source: 'userLocation' });
+    }
+  }
+
+  // 2. Bio text
+  if (bio && bio.trim()) {
+    const matched = findLocationInText(bio);
+    if (matched) {
+      signals.push({ value: matched, source: 'bio' });
+    }
+  }
+
+  // 3. Username (e.g. 3_cdmx, foxxGDL, userMTY)
+  if (username) {
+    const matched = findLocationInText(username.replace(/[_\-0-9]/g, ' '));
+    if (matched) {
+      signals.push({ value: matched, source: 'username' });
+    }
+  }
+
+  if (signals.length === 0) {
+    return { value: 'desconocido', confidence: 'low' };
+  }
+
+  // Use the highest-priority signal as the value (userLocation > bio > username)
+  const value = signals[0].value;
+
+  // Determine confidence based on number of corroborating signals
+  const hasProfileField = signals.some(s => s.source === 'userLocation');
+  const corroborating = signals.filter(s => s.value === value).length;
+
+  let confidence;
+  if (hasProfileField) {
+    // Profile location field is the most direct source
+    confidence = 'high';
+  } else if (corroborating >= 2) {
+    // Multiple sources agree (e.g. bio + username both say CDMX)
+    confidence = 'high';
+  } else {
+    // Single indirect source (bio only, or username only)
+    confidence = 'medium';
+  }
+
+  const sources = signals.map(s => s.source);
+  return { value, confidence, sources };
+}
+
+// --- Language detection per user ---
+function detectUserLanguage(tweets) {
+  if (!tweets || tweets.length === 0) return { value: 'desconocido', confidence: 'low' };
+  const esWords = new Set(['que', 'con', 'para', 'por', 'como', 'pero', 'más', 'este', 'esta', 'todo', 'cuando', 'también', 'muy', 'aquí', 'donde', 'tiene', 'puede', 'hace', 'solo', 'bien', 'siempre', 'nunca', 'quiero', 'mucho', 'hoy', 'quien', 'les', 'nos', 'eso', 'hay']);
+  const enWords = new Set(['the', 'and', 'for', 'that', 'with', 'this', 'from', 'have', 'not', 'but', 'are', 'was', 'been', 'will', 'can', 'just', 'about', 'when', 'your', 'what', 'would', 'there', 'their', 'some', 'into', 'could', 'them', 'should']);
+  const ptWords = new Set(['não', 'com', 'uma', 'mais', 'isso', 'está', 'são', 'muito', 'também', 'pode', 'tem', 'já', 'ainda', 'aqui', 'então', 'depois', 'mesmo', 'nós', 'você']);
+
+  let es = 0, en = 0, pt = 0;
+  for (const t of tweets) {
+    if (!t.text) continue;
+    const words = t.text.toLowerCase().split(/\s+/);
+    for (const w of words) {
+      if (esWords.has(w)) es++;
+      if (enWords.has(w)) en++;
+      if (ptWords.has(w)) pt++;
+    }
+  }
+  const total = es + en + pt;
+  if (total === 0) return { value: 'desconocido', confidence: 'low' };
+
+  const max = Math.max(es, en, pt);
+  const second = [es, en, pt].sort((a, b) => b - a)[1];
+  // Confidence: high if winner has >70% of hits, medium if >50%, low otherwise
+  const ratio = max / total;
+  const margin = second > 0 ? max / second : 10;
+  const confidence = (ratio > 0.7 && margin > 2) ? 'high' : (ratio > 0.5) ? 'medium' : 'low';
+
+  let value = 'desconocido';
+  if (es >= en && es >= pt) value = 'español';
+  else if (en > es && en >= pt) value = 'english';
+  else if (pt > es && pt > en) value = 'português';
+
+  return { value, confidence };
+}
+
 /**
  * GET /api/status - Estado del scraper
  */
@@ -59,6 +229,7 @@ function convertPathToUrl(filePath) {
 router.get('/users', async (req, res) => {
   try {
     const files = fs.readdirSync(DATA_DIR).filter(f => f.endsWith('.json'));
+    const overrides = loadOverrides();
     
     // Group by username, keep latest file per user
     const userMap = {};
@@ -78,6 +249,7 @@ router.get('/users', async (req, res) => {
       const tweets = data.tweets || [];
       const profile = data.profile || {};
       const profileAnalysis = profile.analysis || {};
+      const userOverride = overrides[data.username] || {};
       
       const totalLikes = tweets.reduce((sum, t) => sum + (t.likes || 0), 0);
       const totalRetweets = tweets.reduce((sum, t) => sum + (t.retweets || 0), 0);
@@ -105,6 +277,27 @@ router.get('/users', async (req, res) => {
       // Convert profile image path to URL
       const profileImageUrl = convertPathToUrl(profile.profileImageLocal) || profile.profileImageUrl;
 
+      // Detect location: override > userLocation field > bio detection
+      const locationResult = detectLocation(profile.userLocation, profile.bio, data.username);
+      const detectedLocation = locationResult.value;
+      const location = userOverride.location || detectedLocation;
+
+      // Detect language from tweets
+      const languageResult = detectUserLanguage(tweets);
+      const detectedLanguage = languageResult.value;
+      const language = userOverride.language || detectedLanguage;
+
+      // Tipo: override > analysis
+      const detectedTipo = profileAnalysis.tipo || 'desconocido';
+      const tipo = userOverride.tipo || detectedTipo;
+
+      // Confidence: 'high' if manually overridden, otherwise from detection
+      const confidence = {
+        location: userOverride.location ? 'high' : locationResult.confidence,
+        language: userOverride.language ? 'high' : languageResult.confidence,
+        tipo: userOverride.tipo ? 'high' : (detectedTipo !== 'desconocido' ? 'medium' : 'low'),
+      };
+
       return {
         username: data.username,
         displayName: profile.displayName || data.username,
@@ -113,12 +306,26 @@ router.get('/users', async (req, res) => {
         bio: profile.bio || '',
         profileImage: profileImageUrl,
         
-        // Analysis from bio
+        // Location
+        location: location,
+        detectedLocation: detectedLocation,
+        userLocation: profile.userLocation || '',
+        locationSources: locationResult.sources || [],
+        
+        // Analysis
         estado: profileAnalysis.estado || 'desconocido',
-        tipo: profileAnalysis.tipo || (tweets.length > 10 ? 'activo' : 'pasivo'),
+        tipo: tipo,
+        detectedTipo: profileAnalysis.tipo || 'desconocido',
         modelo: profileAnalysis.links?.onlyfans || profileAnalysis.links?.justforfans || false,
         viaje: profileAnalysis.viaje || null,
         links: profileAnalysis.links || { onlyfans: false, justforfans: false, telegram: false },
+        
+        // Language
+        language: language,
+        detectedLanguage: detectedLanguage,
+        
+        // Confidence scores per field
+        confidence: confidence,
         
         // Tweet stats
         tweetCount: tweets.length,
@@ -130,6 +337,9 @@ router.get('/users', async (req, res) => {
         
         // Images (now as relative URLs)
         topImages: topImages,
+        
+        // Whether fields have manual overrides
+        hasOverrides: Object.keys(userOverride).length > 0,
         
         fetchedAt: data.fetchedAt,
       };
@@ -466,6 +676,256 @@ router.get('/cookies/status', (req, res) => {
   } catch (error) {
     res.json({ configured: false, count: 0, error: error.message });
   }
+});
+
+/**
+ * GET /api/analytics - Compute real analytics from scraped data
+ */
+router.get('/analytics', (req, res) => {
+  try {
+    const files = fs.readdirSync(DATA_DIR).filter(f => f.startsWith('tweets_') && f.endsWith('.json'));
+
+    // Load latest data per user
+    const userMap = {};
+    for (const file of files) {
+      try {
+        const data = JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8'));
+        const username = data.username;
+        if (!userMap[username] || data.fetchedAt > userMap[username].fetchedAt) {
+          userMap[username] = data;
+        }
+      } catch (e) { /* skip */ }
+    }
+
+    const allUsers = Object.values(userMap);
+    const allTweets = [];
+    for (const u of allUsers) {
+      if (u.tweets) {
+        for (const t of u.tweets) {
+          allTweets.push({ ...t, _username: u.username });
+        }
+      }
+    }
+
+    // --- Hour distribution ---
+    const hourCounts = new Array(24).fill(0);
+    for (const t of allTweets) {
+      if (t.timestamp) {
+        try {
+          const d = new Date(t.timestamp);
+          if (!isNaN(d.getTime())) {
+            hourCounts[d.getHours()]++;
+          }
+        } catch (e) { /* skip */ }
+      }
+    }
+
+    // --- Day of week distribution ---
+    const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const dayCounts = new Array(7).fill(0);
+    for (const t of allTweets) {
+      if (t.timestamp) {
+        try {
+          const d = new Date(t.timestamp);
+          if (!isNaN(d.getTime())) {
+            dayCounts[d.getDay()]++;
+          }
+        } catch (e) { /* skip */ }
+      }
+    }
+
+    // --- Word frequency (excluding common stopwords) ---
+    const stopwords = new Set([
+      'de', 'la', 'el', 'en', 'que', 'y', 'a', 'los', 'del', 'se', 'las', 'por', 'un', 'para',
+      'con', 'no', 'una', 'su', 'al', 'lo', 'como', 'más', 'pero', 'sus', 'le', 'ya',
+      'o', 'este', 'sí', 'porque', 'esta', 'entre', 'cuando', 'muy', 'sin', 'sobre',
+      'también', 'me', 'hasta', 'hay', 'donde', 'quien', 'desde', 'todo', 'nos', 'durante',
+      'todos', 'uno', 'les', 'ni', 'contra', 'otros', 'ese', 'eso', 'ante', 'ellos', 'e',
+      'esto', 'mi', 'antes', 'algunos', 'qué', 'unos', 'yo', 'otro', 'otras', 'otra',
+      'él', 'tanto', 'esa', 'estos', 'mucho', 'quienes', 'nada', 'muchos', 'cual',
+      'the', 'is', 'at', 'it', 'of', 'and', 'to', 'in', 'for', 'on', 'with', 'as', 'was',
+      'i', 'you', 'he', 'she', 'we', 'they', 'my', 'your', 'his', 'her', 'its', 'our',
+      'http', 'https', 'com', 'www', 'rt', 't', 'co', 'amp',
+      'si', 'te', 'tu', 'es', 'ser', 'son', 'era', 'fue', 'han', 'ha', 'va', 'tan',
+      'ver', 'bien', 'así', 'aquí', 'solo', 'puede', 'tiene', 'hace', 'vez', 'cada',
+    ]);
+    const wordCounts = {};
+    for (const t of allTweets) {
+      if (t.text) {
+        const words = t.text.toLowerCase()
+          .replace(/https?:\/\/\S+/g, '') // remove URLs
+          .replace(/[^\p{L}\p{N}\s#@]/gu, '') // keep letters, numbers, #, @
+          .split(/\s+/)
+          .filter(w => w.length > 2 && !stopwords.has(w));
+        for (const w of words) {
+          wordCounts[w] = (wordCounts[w] || 0) + 1;
+        }
+      }
+    }
+    const topWords = Object.entries(wordCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 30)
+      .map(([word, count]) => ({ word, count }));
+
+    // --- Hashtag frequency ---
+    const hashtagCounts = {};
+    for (const t of allTweets) {
+      if (t.text) {
+        const tags = t.text.match(/#\w+/g) || [];
+        for (const tag of tags) {
+          const lower = tag.toLowerCase();
+          hashtagCounts[lower] = (hashtagCounts[lower] || 0) + 1;
+        }
+      }
+    }
+    const topHashtags = Object.entries(hashtagCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 20)
+      .map(([tag, count]) => ({ tag, count }));
+
+    // --- Language detection (simple heuristic) ---
+    const langCounts = { es: 0, en: 0, pt: 0, other: 0 };
+    const esWords = new Set(['que', 'con', 'para', 'por', 'como', 'pero', 'más', 'este', 'esta', 'todo', 'cuando', 'también', 'muy', 'aquí', 'donde', 'tiene', 'puede', 'hace', 'solo', 'bien', 'siempre', 'nunca', 'quiero', 'mucho', 'hoy']);
+    const enWords = new Set(['the', 'and', 'for', 'that', 'with', 'this', 'from', 'have', 'not', 'but', 'are', 'was', 'been', 'will', 'can', 'just', 'about', 'when', 'your', 'what', 'would', 'there', 'their', 'some', 'into', 'could', 'them']);
+    const ptWords = new Set(['não', 'com', 'para', 'uma', 'que', 'mais', 'isso', 'está', 'são', 'muito', 'como', 'também', 'pode', 'tem', 'já', 'ainda', 'aqui', 'então', 'depois', 'mesmo']);
+
+    for (const t of allTweets) {
+      if (t.text) {
+        const words = t.text.toLowerCase().split(/\s+/);
+        let es = 0, en = 0, pt = 0;
+        for (const w of words) {
+          if (esWords.has(w)) es++;
+          if (enWords.has(w)) en++;
+          if (ptWords.has(w)) pt++;
+        }
+        if (es >= en && es >= pt) langCounts.es++;
+        else if (en > es && en >= pt) langCounts.en++;
+        else if (pt > es && pt > en) langCounts.pt++;
+        else langCounts.other++;
+      }
+    }
+
+    // --- Top tweets by likes (with images) ---
+    const topTweetsByLikes = [...allTweets]
+      .sort((a, b) => (b.likes || 0) - (a.likes || 0))
+      .slice(0, 10)
+      .map(t => ({
+        username: t._username,
+        text: t.text,
+        likes: t.likes || 0,
+        retweets: t.retweets || 0,
+        image: t.localImages && t.localImages.length > 0 ? convertPathToUrl(t.localImages[0]) : null,
+        timestamp: t.timestamp,
+      }));
+
+    // --- Top users by engagement ---
+    const userStats = allUsers.map(u => {
+      const tweets = u.tweets || [];
+      const totalLikes = tweets.reduce((s, t) => s + (t.likes || 0), 0);
+      const totalRTs = tweets.reduce((s, t) => s + (t.retweets || 0), 0);
+      const withImages = tweets.filter(t => t.images && t.images.length > 0).length;
+      return {
+        username: u.username,
+        followers: u.profile?.followers || 0,
+        tweetCount: tweets.length,
+        totalLikes,
+        totalRTs,
+        avgLikes: tweets.length > 0 ? +(totalLikes / tweets.length).toFixed(1) : 0,
+        tweetsWithImages: withImages,
+        profileImage: convertPathToUrl(u.profile?.profileImageLocal) || u.profile?.profileImageUrl,
+        tipo: u.profile?.analysis?.tipo || 'desconocido',
+      };
+    }).sort((a, b) => b.totalLikes - a.totalLikes);
+
+    // --- Avg tweet length ---
+    const totalChars = allTweets.reduce((s, t) => s + (t.text?.length || 0), 0);
+    const avgLength = allTweets.length > 0 ? Math.round(totalChars / allTweets.length) : 0;
+
+    // --- Images stats ---
+    const tweetsWithImages = allTweets.filter(t => t.images && t.images.length > 0);
+    const tweetsNoImages = allTweets.length - tweetsWithImages.length;
+    const avgLikesWithImg = tweetsWithImages.length > 0
+      ? +(tweetsWithImages.reduce((s, t) => s + (t.likes || 0), 0) / tweetsWithImages.length).toFixed(1) : 0;
+    const avgLikesNoImg = tweetsNoImages > 0
+      ? +((allTweets.filter(t => !t.images || t.images.length === 0).reduce((s, t) => s + (t.likes || 0), 0)) / tweetsNoImages).toFixed(1) : 0;
+
+    // --- User type distribution ---
+    const tipoCounts = {};
+    for (const u of allUsers) {
+      const tipo = u.profile?.analysis?.tipo || 'desconocido';
+      tipoCounts[tipo] = (tipoCounts[tipo] || 0) + 1;
+    }
+
+    res.json({
+      totalUsers: allUsers.length,
+      usersWithTweets: allUsers.filter(u => u.tweets && u.tweets.length > 0).length,
+      totalTweets: allTweets.length,
+      avgTweetsPerUser: allUsers.length > 0 ? +(allTweets.length / allUsers.length).toFixed(1) : 0,
+      avgTweetLength: avgLength,
+      hourDistribution: hourCounts,
+      dayDistribution: dayNames.map((name, i) => ({ day: name, count: dayCounts[i] })),
+      topWords,
+      topHashtags,
+      languages: langCounts,
+      topTweetsByLikes,
+      topUsers: userStats.slice(0, 15),
+      imageStats: {
+        tweetsWithImages: tweetsWithImages.length,
+        tweetsNoImages,
+        avgLikesWithImage: avgLikesWithImg,
+        avgLikesNoImage: avgLikesNoImg,
+      },
+      userTypes: tipoCounts,
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * PATCH /api/users/:username - Update user overrides (location, tipo, language)
+ */
+router.patch('/users/:username', (req, res) => {
+  try {
+    const { username } = req.params;
+    const { location, tipo, language } = req.body;
+    
+    const overrides = loadOverrides();
+    if (!overrides[username]) overrides[username] = {};
+    
+    if (location !== undefined) overrides[username].location = location || null;
+    if (tipo !== undefined) overrides[username].tipo = tipo || null;
+    if (language !== undefined) overrides[username].language = language || null;
+    
+    // Clean empty overrides
+    if (overrides[username].location === null) delete overrides[username].location;
+    if (overrides[username].tipo === null) delete overrides[username].tipo;
+    if (overrides[username].language === null) delete overrides[username].language;
+    if (Object.keys(overrides[username]).length === 0) delete overrides[username];
+    
+    saveOverrides(overrides);
+    res.json({ success: true, username, overrides: overrides[username] || {} });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * GET /api/locations - Get all available location options
+ */
+router.get('/locations', (req, res) => {
+  const locations = [
+    'CDMX', 'Guadalajara', 'Monterrey', 'Puebla', 'Querétaro', 'Cancún',
+    'Mérida', 'Tijuana', 'León', 'Toluca', 'Estado de México',
+    'Veracruz', 'Oaxaca', 'Chiapas', 'Aguascalientes', 'San Luis Potosí',
+    'Morelia', 'Hermosillo', 'Culiacán', 'Tampico', 'Chihuahua', 'Durango',
+    'Acapulco', 'Villahermosa', 'Saltillo', 'Zacatecas', 'Colima',
+    'Pachuca', 'Tlaxcala', 'Tepic',
+    'Bogotá', 'Lima', 'Buenos Aires', 'Santiago', 'São Paulo',
+    'Madrid', 'Barcelona', 'Los Angeles', 'New York', 'Miami', 'Houston',
+    'desconocido',
+  ];
+  res.json(locations);
 });
 
 /**

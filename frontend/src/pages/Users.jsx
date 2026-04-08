@@ -4,118 +4,161 @@ import '../Users.css';
 
 // Intentar múltiples URLs de API
 const API_URLS = [
-  'http://localhost:3001/api',
-  'http://127.0.0.1:3001/api',
-  'http://10.255.255.254:3001/api',
+  'http://localhost:3003/api',
+  'http://127.0.0.1:3003/api',
+  'http://10.255.255.254:3003/api',
   '/api' // Fallback al proxy
 ];
+
+const LOCATION_OPTIONS = [
+  'desconocido',
+  'CDMX', 'Guadalajara', 'Monterrey', 'Puebla', 'Querétaro', 'Cancún',
+  'Mérida', 'Tijuana', 'León', 'Toluca', 'Estado de México',
+  'Veracruz', 'Oaxaca', 'Chiapas', 'Aguascalientes', 'San Luis Potosí',
+  'Morelia', 'Hermosillo', 'Culiacán', 'Tampico', 'Chihuahua', 'Durango',
+  'Acapulco', 'Villahermosa', 'Saltillo', 'Zacatecas', 'Colima',
+  'Pachuca', 'Tlaxcala', 'Tepic',
+  'Bogotá', 'Lima', 'Buenos Aires', 'Santiago', 'São Paulo',
+  'Madrid', 'Barcelona', 'Los Angeles', 'New York', 'Miami', 'Houston',
+];
+
+const TIPO_OPTIONS = ['desconocido', 'modelo', 'activo', 'pasivo'];
+const LANGUAGE_OPTIONS = ['desconocido', 'español', 'english', 'português'];
 
 function Users() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [filterState, setFilterState] = useState('Todos');
+  const [filterLocation, setFilterLocation] = useState('Todos');
   const [filterTipo, setFilterTipo] = useState('Todos');
+  const [filterLang, setFilterLang] = useState('Todos');
   const [showExport, setShowExport] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
-  const [apiBaseUrl, setApiBaseUrl] = useState(null);
-
-
-  const states = [
-    'CDMX', 'Jalisco', 'Nuevo León', 'Estado de México', 'Querétaro',
-    'Puebla', 'Yucatán', 'Veracruz', 'QROO', 'Otra', 'No especificada'
-  ];
-
-  const tiposFilter = ['Todos', 'activo', 'pasivo', 'modelo'];
+  const [apiBaseUrl, setApiBaseUrl] = useState(() => localStorage.getItem('apiBaseUrl') || null);
+  const [editingField, setEditingField] = useState(null); // { username, field }
+  const [saving, setSaving] = useState(null);
 
   useEffect(() => {
     loadUsers();
-  }, []);
+  }, [apiBaseUrl]);
+
+  const getApiUrl = async () => {
+    if (apiBaseUrl) {
+      try {
+        await axios.get(`${apiBaseUrl}/status`, { timeout: 2000 });
+        return apiBaseUrl;
+      } catch (e) {
+        localStorage.removeItem('apiBaseUrl');
+        setApiBaseUrl(null);
+      }
+    }
+    for (const url of API_URLS) {
+      try {
+        await axios.get(`${url}/status`, { timeout: 2000 });
+        localStorage.setItem('apiBaseUrl', url);
+        setApiBaseUrl(url);
+        return url;
+      } catch (e) { continue; }
+    }
+    throw new Error('No se pudo conectar al API');
+  };
 
   const loadUsers = async () => {
     try {
       setLoading(true);
       setError(null);
-      
-      // Si ya tenemos una URL que funciona, usarla
-      if (apiBaseUrl) {
-        console.log('✅ Usando API URL conocida:', apiBaseUrl);
-        const response = await axios.get(`${apiBaseUrl}/users`, {
-          headers: {'Content-Type': 'application/json'},
-          timeout: 5000
-        });
-        console.log('✅ Respuesta API:', response.data);
-        setUsers(response.data.users || []);
-        setLoading(false);
-        return;
-      }
-
-      // Intentar múltiples URLs hasta encontrar una que funcione
-      let success = false;
-      let lastError = null;
-
-      for (const url of API_URLS) {
-        try {
-          console.log(`📡 Intentando: ${url}/users`);
-          const response = await axios.get(`${url}/users`, {
-            headers: {'Content-Type': 'application/json'},
-            timeout: 3000
-          });
-          
-          console.log(`✅ Conexión exitosa a ${url}`);
-          console.log('📊 Usuarios recibidos:', response.data.users?.length || 0);
-          
-          setApiBaseUrl(url);
-          setUsers(response.data.users || []);
-          success = true;
-          setLoading(false);
-          break;
-        } catch (err) {
-          lastError = err;
-          console.log(`❌ Falló ${url}:`, err.message);
-          continue;
-        }
-      }
-
-      if (!success) {
-        throw new Error(`No se pudo conectar al API desde ninguna URL. Último error: ${lastError?.message}`);
-      }
+      const url = await getApiUrl();
+      const response = await axios.get(`${url}/users`, { timeout: 10000 });
+      setUsers(response.data.users || []);
     } catch (err) {
-      console.error('❌ Error completo:', err);
-      setError(`Error: ${err.message}`);
+      console.error('Error:', err);
+      setError(err.message);
       setUsers([]);
+    } finally {
       setLoading(false);
     }
   };
 
-  const exportToCSV = async () => {
-    if (!apiBaseUrl) {
-      alert('Primero conecta al API cargando usuarios');
-      return;
+  const updateUserField = async (username, field, value) => {
+    try {
+      setSaving(username + field);
+      const url = await getApiUrl();
+      await axios.patch(`${url}/users/${username}`, { [field]: value });
+      // Update local state — set confidence to high since user manually confirmed
+      setUsers(prev => prev.map(u =>
+        u.username === username ? { ...u, [field]: value, confidence: { ...u.confidence, [field]: 'high' } } : u
+      ));
+      setEditingField(null);
+    } catch (err) {
+      console.error('Error updating:', err);
+      alert('Error al guardar');
+    } finally {
+      setSaving(null);
     }
-    
+  };
+
+  const exportToCSV = async () => {
     try {
       setShowExport(true);
-      const response = await axios.post(`${apiBaseUrl}/csv`, { outputFileName: 'all_users.csv' }, { responseType: 'blob' });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const url = await getApiUrl();
+      const response = await axios.post(`${url}/csv`, { outputFileName: 'all_users.csv' }, { responseType: 'blob' });
+      const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement('a');
-      link.href = url;
+      link.href = blobUrl;
       link.setAttribute('download', 'all_users.csv');
       document.body.appendChild(link);
       link.click();
       link.remove();
-      setShowExport(false);
     } catch (err) {
       alert('Error al exportar CSV');
+    } finally {
       setShowExport(false);
     }
   };
 
+  // Get unique locations and languages from data for filters
+  const uniqueLocations = [...new Set(users.map(u => u.location).filter(Boolean))].sort();
+  const uniqueLanguages = [...new Set(users.map(u => u.language).filter(Boolean))].sort();
+
   const filteredUsers = users.filter(user => {
-    const stateMatch = filterState === 'Todos' || user.estado === filterState;
+    const locMatch = filterLocation === 'Todos' || user.location === filterLocation;
     const tipoMatch = filterTipo === 'Todos' || user.tipo === filterTipo;
-    return stateMatch && tipoMatch;
+    const langMatch = filterLang === 'Todos' || user.language === filterLang;
+    return locMatch && tipoMatch && langMatch;
   });
+
+  const isEditing = (username, field) =>
+    editingField?.username === username && editingField?.field === field;
+
+  const EditableDropdown = ({ username, field, value, options, color, confidence }) => {
+    if (isEditing(username, field)) {
+      return (
+        <select
+          className="inline-edit-select"
+          value={value}
+          autoFocus
+          onChange={(e) => updateUserField(username, field, e.target.value)}
+          onBlur={() => setEditingField(null)}
+        >
+          {options.map(opt => (
+            <option key={opt} value={opt}>{opt}</option>
+          ))}
+        </select>
+      );
+    }
+    const isSaving = saving === username + field;
+    const uncertainClass = confidence !== 'high' ? `uncertain uncertain-${confidence}` : '';
+    return (
+      <span
+        className={`editable-tag ${color || ''} ${uncertainClass}`}
+        onClick={(e) => { e.stopPropagation(); setEditingField({ username, field }); }}
+        title={confidence !== 'high' ? `Confianza: ${confidence} — clic para corregir` : 'Clic para editar'}
+      >
+        {isSaving ? '⏳' : value || 'desconocido'}
+        <span className="edit-icon">✏️</span>
+      </span>
+    );
+  };
 
   return (
     <div className="users-page">
@@ -123,28 +166,31 @@ function Users() {
       
       <div className="filter-bar">
         <div className="filter-group">
-          <label>Filtrar por Estado:</label>
-          <select 
-            value={filterState} 
-            onChange={(e) => setFilterState(e.target.value)}
-            className="select"
-          >
+          <label>📍 Ubicación:</label>
+          <select value={filterLocation} onChange={(e) => setFilterLocation(e.target.value)} className="select">
             <option value="Todos">Todos</option>
-            {states.map(state => (
-              <option key={state} value={state}>{state}</option>
+            {uniqueLocations.map(loc => (
+              <option key={loc} value={loc}>{loc}</option>
             ))}
           </select>
         </div>
 
         <div className="filter-group">
-          <label>Filtrar por Tipo:</label>
-          <select 
-            value={filterTipo} 
-            onChange={(e) => setFilterTipo(e.target.value)}
-            className="select"
-          >
-            {tiposFilter.map(tipo => (
+          <label>🏷️ Tipo:</label>
+          <select value={filterTipo} onChange={(e) => setFilterTipo(e.target.value)} className="select">
+            <option value="Todos">Todos</option>
+            {TIPO_OPTIONS.map(tipo => (
               <option key={tipo} value={tipo}>{tipo}</option>
+            ))}
+          </select>
+        </div>
+
+        <div className="filter-group">
+          <label>🌐 Idioma:</label>
+          <select value={filterLang} onChange={(e) => setFilterLang(e.target.value)} className="select">
+            <option value="Todos">Todos</option>
+            {uniqueLanguages.map(lang => (
+              <option key={lang} value={lang}>{lang}</option>
             ))}
           </select>
         </div>
@@ -152,11 +198,14 @@ function Users() {
         <button className="btn btn-primary" onClick={exportToCSV} disabled={showExport}>
           {showExport ? '⏳ Exportando...' : '📥 Exportar CSV'}
         </button>
+
+        <span className="user-count">{filteredUsers.length} / {users.length} usuarios</span>
       </div>
 
       {error && (
         <div className="error-message">
           <p>❌ {error}</p>
+          <button className="btn" onClick={loadUsers}>Reintentar</button>
         </div>
       )}
 
@@ -165,8 +214,8 @@ function Users() {
       <div className="users-grid">
         {filteredUsers.map((user, index) => (
           <div key={index} className="user-card">
-            {/* Profile Section */}
-            <div className="card-profile-section">
+            {/* Profile Section — click here opens detail popup */}
+            <div className="card-profile-section" onClick={() => setSelectedUser(user)} style={{ cursor: 'pointer' }}>
               <div className="profile-image-container">
                 {user.profileImage ? (
                   <img 
@@ -193,32 +242,71 @@ function Users() {
               </div>
             </div>
 
+            {/* Location info from X profile / detection */}
+            {(user.userLocation || (user.location && user.location !== 'desconocido')) && (
+              <div className="profile-location" onClick={() => setSelectedUser(user)} style={{ cursor: 'pointer' }}>
+                <span className="profile-location-icon">📌</span>
+                {user.userLocation ? (
+                  <span className="profile-location-text">{user.userLocation}</span>
+                ) : (
+                  <span className="profile-location-text profile-location-detected">
+                    {user.location}
+                    {user.locationSources && user.locationSources.length > 0 && (
+                      <span className="profile-location-source">
+                        {' '}(vía {user.locationSources.map(s => s === 'bio' ? 'bio' : s === 'username' ? 'usuario' : 'perfil').join(' + ')})
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* Bio Section */}
             {user.bio && (
-              <div className="bio-section">
+              <div className="bio-section" onClick={() => setSelectedUser(user)} style={{ cursor: 'pointer' }}>
                 <p className="bio-text">{user.bio.substring(0, 150)}{user.bio.length > 150 ? '...' : ''}</p>
               </div>
             )}
 
-            {/* Analysis Tags */}
+            {/* Editable Tags Section */}
             <div className="analysis-tags">
-              {user.estado && (
+              <div className="tag-row" title={user.userLocation ? `Perfil: ${user.userLocation}` : 'Sin ubicación en perfil'}>
+                <span className="tag-label">📍</span>
+                <EditableDropdown
+                  username={user.username}
+                  field="location"
+                  value={user.location}
+                  options={LOCATION_OPTIONS}
+                  color="tag-location"
+                  confidence={user.confidence?.location}
+                />
+              </div>
+              <div className="tag-row">
+                <span className="tag-label">🏷️</span>
+                <EditableDropdown
+                  username={user.username}
+                  field="tipo"
+                  value={user.tipo}
+                  options={TIPO_OPTIONS}
+                  color={`tag-tipo-${user.tipo}`}
+                  confidence={user.confidence?.tipo}
+                />
+              </div>
+              <div className="tag-row">
+                <span className="tag-label">🌐</span>
+                <span className={`tag tag-lang tag-lang-${user.language === 'español' ? 'es' : user.language === 'english' ? 'en' : 'other'}${user.confidence?.language !== 'high' ? ` uncertain uncertain-${user.confidence?.language}` : ''}`}
+                  title={user.confidence?.language !== 'high' ? `Confianza: ${user.confidence?.language}` : ''}
+                >
+                  {user.language || 'desconocido'}
+                </span>
+              </div>
+              {user.estado && user.estado !== 'desconocido' && (
                 <span className={`tag tag-estado tag-${user.estado.toLowerCase()}`}>
                   {user.estado}
                 </span>
               )}
-              {user.tipo && (
-                <span className={`tag tag-tipo tag-${user.tipo.toLowerCase()}`}>
-                  {user.tipo}
-                </span>
-              )}
               {user.modelo && (
                 <span className="tag tag-modelo">💃 Modelo</span>
-              )}
-              {user.viaje && user.viaje.planeado && (
-                <span className="tag tag-viaje">
-                  ✈️ {user.viaje.destino || 'Viajando'}
-                </span>
               )}
             </div>
 
@@ -278,11 +366,11 @@ function Users() {
                 <span className="stat-value">{user.tweetCount || 0}</span>
               </div>
               <div className="stat-item">
-                <span className="stat-label">Avg Likes</span>
+                <span className="stat-label">Avg ❤️</span>
                 <span className="stat-value">{typeof user.avgLikes === 'string' ? user.avgLikes : (user.avgLikes || 0).toFixed(1)}</span>
               </div>
               <div className="stat-item">
-                <span className="stat-label">Avg RTs</span>
+                <span className="stat-label">Avg 🔁</span>
                 <span className="stat-value">{typeof user.avgRetweets === 'string' ? user.avgRetweets : (user.avgRetweets || 0).toFixed(1)}</span>
               </div>
             </div>
@@ -305,13 +393,15 @@ function Users() {
                 <p><strong>Nombre:</strong> {selectedUser.displayName}</p>
                 <p><strong>Followers:</strong> {(selectedUser.followers || 0).toLocaleString()}</p>
                 <p><strong>Bio:</strong> {selectedUser.bio || 'N/A'}</p>
+                <p><strong>Ubicación perfil:</strong> {selectedUser.userLocation || 'N/A'}</p>
               </div>
               <div className="modal-section">
-                <h3>Análisis</h3>
+                <h3>Clasificación</h3>
+                <p><strong>📍 Ubicación:</strong> {selectedUser.location}</p>
+                <p><strong>🏷️ Tipo:</strong> {selectedUser.tipo}</p>
+                <p><strong>🌐 Idioma:</strong> {selectedUser.language}</p>
                 <p><strong>Estado:</strong> {selectedUser.estado || 'N/A'}</p>
-                <p><strong>Tipo:</strong> {selectedUser.tipo || 'N/A'}</p>
                 <p><strong>Modelo:</strong> {selectedUser.modelo ? 'Sí' : 'No'}</p>
-                {selectedUser.viaje && <p><strong>Viaje:</strong> {selectedUser.viaje.destino || 'Sí'}</p>}
               </div>
               <div className="modal-section">
                 <h3>Estadísticas</h3>

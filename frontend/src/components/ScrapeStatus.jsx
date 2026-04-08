@@ -11,7 +11,7 @@ export default function ScrapeStatus() {
 
     const fetchStatus = async () => {
       try {
-        const response = await fetch('http://localhost:3001/api/scrape-network/status');
+        const response = await fetch('http://localhost:3003/api/scrape-network/status');
         const data = await response.json();
         setScrapeState(data);
         
@@ -39,7 +39,7 @@ export default function ScrapeStatus() {
     if (!scrapeState?.running) return;
 
     try {
-      const response = await fetch('http://localhost:3001/api/scrape-network/stop', {
+      const response = await fetch('http://localhost:3003/api/scrape-network/stop', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });
